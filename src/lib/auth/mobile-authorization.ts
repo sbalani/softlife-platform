@@ -2,11 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SessionProfile } from "./session.ts";
 import { ymd } from "../dates.ts";
 
-export type MobileCapability = "machines.read" | "analytics.read" | "service.refill" | "service.clean" | "action_reports.write" | "action_reports.attach" | "cashbox.write" | "alerts.read" | "recall.read" | "remote.basic" | "defrost.run" | "inventory.transfer";
+export type MobileCapability = "machines.read" | "analytics.read" | "service.refill" | "service.clean" | "action_reports.write" | "action_reports.attach" | "cashbox.write" | "alerts.read" | "recall.read" | "remote.basic" | "defrost.run" | "inventory.transfer" | "route_plan.read";
 
 export const MOBILE_CAPABILITIES: Record<SessionProfile["role"], MobileCapability[]> = {
-  admin: ["machines.read", "analytics.read", "service.refill", "service.clean", "action_reports.write", "action_reports.attach", "alerts.read", "recall.read", "remote.basic", "defrost.run", "inventory.transfer"],
-  operator: ["machines.read", "analytics.read", "service.refill", "service.clean", "action_reports.write", "action_reports.attach", "alerts.read", "recall.read"],
+  admin: ["machines.read", "analytics.read", "service.refill", "service.clean", "action_reports.write", "action_reports.attach", "alerts.read", "recall.read", "remote.basic", "defrost.run", "inventory.transfer", "route_plan.read"],
+  operator: ["machines.read", "analytics.read", "service.refill", "service.clean", "action_reports.write", "action_reports.attach", "alerts.read", "recall.read", "route_plan.read"],
   franchisee: ["machines.read", "analytics.read", "service.refill", "service.clean", "action_reports.write", "action_reports.attach", "alerts.read", "recall.read", "remote.basic"],
 };
 
@@ -63,10 +63,17 @@ export async function mobileMachineIds(s: SupabaseClient, session: MobileSession
   if (session.role === "admin") return null;
   const day = ymd(new Date(eventTime));
   if (session.role === "operator") {
-    const { data, error } = await s.from("user_machine_assignments").select("machine_id")
-      .eq("user_id", session.id).lte("starts_at", eventTime).or(`ends_at.is.null,ends_at.gte.${eventTime}`);
+    const [{ data, error }, { data: routeStops, error: routeError }] = await Promise.all([
+      s.from("user_machine_assignments").select("machine_id")
+        .eq("user_id", session.id).lte("starts_at", eventTime).or(`ends_at.is.null,ends_at.gte.${eventTime}`),
+      s.from("operator_route_stops").select("machine_id").eq("operator_id", session.id).eq("service_date", day),
+    ]);
     if (error) throw error;
-    const ids = [...new Set(((data as { machine_id: string }[]) ?? []).map((row) => row.machine_id))];
+    if (routeError) throw routeError;
+    const ids = [...new Set([
+      ...(((data as { machine_id: string }[]) ?? []).map((row) => row.machine_id)),
+      ...(((routeStops as { machine_id: string }[]) ?? []).map((row) => row.machine_id)),
+    ])];
     if (!ids.length) return [];
     const { data: machines, error: machineError } = await s.from("machines").select("id").in("id", ids).eq("deployed", true);
     if (machineError) throw machineError;

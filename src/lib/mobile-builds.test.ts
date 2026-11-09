@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAllowedExpoArtifactUrl, isAllowedExpoDownloadUrl, parseMobileBuildInput, validWebhookSecret } from "./mobile-builds.ts";
+import { compareMobileVersions, isAllowedExpoArtifactUrl, isAllowedExpoDownloadUrl, parseMobileBuildInput, validWebhookSecret } from "./mobile-builds.ts";
 
 const artifact = "https://expo.dev/artifacts/eas/CKqD6EuCCnDH4EN5NIqKw6gAaW77pWD-wCizV5iXUGw.apk";
 
@@ -34,4 +34,10 @@ test("webhook bearer secret comparison fails closed", () => {
   assert.equal(validWebhookSecret("Bearer correct", "correct"), true);
   assert.equal(validWebhookSecret("Bearer wrong", "correct"), false);
   assert.equal(validWebhookSecret(null, "correct"), false);
+});
+
+test("compares mobile versions numerically", () => {
+  assert.equal(compareMobileVersions("1.10.0", "1.9.9"), 1);
+  assert.equal(compareMobileVersions("1.0.1", "1.0.1"), 0);
+  assert.equal(compareMobileVersions("1.0", "1.0.1"), -1);
 });

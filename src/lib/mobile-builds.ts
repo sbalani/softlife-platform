@@ -22,6 +22,15 @@ export type MobileApkBuild = {
   published_at: string;
 };
 
+export function compareMobileVersions(left: string, right: string) {
+  const a = left.split(/[.-]/).map((part) => Number(part) || 0);
+  const b = right.split(/[.-]/).map((part) => Number(part) || 0);
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    if ((a[index] ?? 0) !== (b[index] ?? 0)) return (a[index] ?? 0) - (b[index] ?? 0);
+  }
+  return 0;
+}
+
 function optionalText(value: unknown, maxLength: number): string | null {
   if (value == null || value === "") return null;
   if (typeof value !== "string") throw new Error("Optional build metadata must be text.");

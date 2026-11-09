@@ -34,13 +34,14 @@ const NAV: { label: string; href?: string; soon?: boolean; adminOnly?: boolean; 
   { label: "Advertising", href: "/advertising", icon: <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg> },
   { label: "Odoo", href: "/odoo", icon: <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M17.5 14v7"/></svg> },
   { label: "Users", href: "/users", adminOnly: true, icon: <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M17 5.5a3.5 3.5 0 010 7M22 20a6 6 0 00-4.5-8.5"/></svg> },
+  { label: "Route planner", href: "/route-planner", adminOnly: true, icon: <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h4a3 3 0 010 6H9a3 3 0 000 6h7"/></svg> },
   { label: "Settings", href: "/settings", icon: <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 2h-5l-.3 2.5a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.5h5l.3-2.5a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6a7 7 0 00.1-1z"/></svg> },
 ];
 
 type Profile = { role: Role; email: string | null; fullName: string | null };
 
 const SPANISH: Record<string, string> = {
-  Dashboard: "Resumen", Machines: "Máquinas", "Action Report": "Informe de acción", Orders: "Pedidos", Analytics: "Analítica", Payouts: "Pagos", Alerts: "Alertas", Incidents: "Incidencias", Temperatures: "Temperaturas", "Remote control": "Control remoto", Ingredients: "Ingredientes", Allergens: "Alérgenos", Inventory: "Inventario", "Lot Audit": "Auditoría de lotes", "Change Log": "Registro de cambios", Transfers: "Transferencias", Franchisees: "Franquiciados", "Company & payouts": "Empresa y pagos", Promotions: "Promociones", "App download": "Descargar app", Advertising: "Publicidad", Users: "Usuarios", Settings: "Configuración",
+  Dashboard: "Resumen", Machines: "Máquinas", "Action Report": "Informe de acción", Orders: "Pedidos", Analytics: "Analítica", Payouts: "Pagos", Alerts: "Alertas", Incidents: "Incidencias", Temperatures: "Temperaturas", "Remote control": "Control remoto", Ingredients: "Ingredientes", Allergens: "Alérgenos", Inventory: "Inventario", "Lot Audit": "Auditoría de lotes", "Change Log": "Registro de cambios", Transfers: "Transferencias", Franchisees: "Franquiciados", "Company & payouts": "Empresa y pagos", Promotions: "Promociones", "App download": "Descargar app", Advertising: "Publicidad", Users: "Usuarios", "Route planner": "Planificador de rutas", Settings: "Configuración",
 };
 
 function translated(value: string, locale: Locale) {

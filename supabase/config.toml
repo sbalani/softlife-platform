@@ -386,6 +386,12 @@ verify_jwt = false
 [functions.payout-notifications]
 verify_jwt = false
 
+[functions.operator-route-reminders]
+verify_jwt = false
+
+[functions.mobile-update-notifications]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 

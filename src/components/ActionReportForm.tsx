@@ -12,7 +12,7 @@ import { ActionReportVoice } from "@/components/ActionReportVoice";
 import { ACTION_REPORT_MODES, initialActionReportModes, type ActionReportMode } from "@/lib/action-report-modes";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_TZ, isoToLocalDateTime, localDateTimeToUtc } from "@/lib/dates";
-import { cashDiscrepancyCents, formatEuroCents, parseEuroCents } from "@/lib/cashbox";
+import { CASH_DENOMINATIONS, cashDenominationTotalCents, cashDiscrepancyCents, emptyCashDenominationCounts, formatEuroCents, parseEuroCents, type CashDenominationCounts } from "@/lib/cashbox";
 
 export type ActionReportMachine = { id: string; name: string; warehouseId: number | null; cashTrackingEnabled?: boolean; cashExpectedCents?: number | null };
 export type ActionReportLot = {
@@ -81,7 +81,8 @@ export function ActionReportForm({
   const [selectedIncidentIds, setSelectedIncidentIds] = useState(() => initialDraft?.incidentIds ?? initialIncidentIds);
   const [cashboxIncluded, setCashboxIncluded] = useState(initialDraft?.cashbox !== null && initialDraft?.cashbox !== undefined);
   const [cashWithdrawal, setCashWithdrawal] = useState(() => initialDraft?.cashbox ? (initialDraft.cashbox.withdrawalCents / 100).toFixed(2) : "0.00");
-  const [cashPhysicalRemainder, setCashPhysicalRemainder] = useState(() => initialDraft?.cashbox ? (initialDraft.cashbox.physicalRemainderCents / 100).toFixed(2) : "0.00");
+  const [cashCounts, setCashCounts] = useState<CashDenominationCounts>(() => initialDraft?.cashbox?.physicalDenominationCounts ?? emptyCashDenominationCounts());
+  const [cashCountsEntered, setCashCountsEntered] = useState(() => !initialDraft?.cashbox || initialDraft.cashbox.physicalDenominationCounts !== null);
   const [cashDiscrepancyReason, setCashDiscrepancyReason] = useState(initialDraft?.cashbox?.discrepancyReason ?? "");
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function ActionReportForm({
   const hasRefill = modes.includes("refill");
   const hasOther = modes.includes("other");
   const cashWithdrawalCents = parseEuroCents(cashWithdrawal);
-  const cashPhysicalRemainderCents = parseEuroCents(cashPhysicalRemainder);
+  const cashPhysicalRemainderCents = !cashCountsEntered && initialDraft?.cashbox ? initialDraft.cashbox.physicalRemainderCents : cashDenominationTotalCents(cashCounts);
   const cashDiscrepancy = machine?.cashExpectedCents != null && cashWithdrawalCents != null && cashPhysicalRemainderCents != null
     ? cashDiscrepancyCents(machine.cashExpectedCents, cashWithdrawalCents, cashPhysicalRemainderCents) : null;
   const toggleMode = (mode: ActionReportMode) => {
@@ -220,7 +221,7 @@ export function ActionReportForm({
               name="machine_id"
               value={machineId}
               disabled={pending || result?.status === "confirmed"}
-              onChange={(event) => { setMachineId(event.target.value); setLines([newLine()]); setPhotos([]); setSelectedIncidentIds([]); setCashboxIncluded(false); }}
+              onChange={(event) => { setMachineId(event.target.value); setLines([newLine()]); setPhotos([]); setSelectedIncidentIds([]); setCashboxIncluded(false); setCashCounts(emptyCashDenominationCounts()); setCashCountsEntered(true); }}
               className={`w-full ${input}`}
               required
             >
@@ -279,8 +280,12 @@ export function ActionReportForm({
         <section className="rounded-xl border border-cocoa/20 bg-sand/30 p-4">
           <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" name="cashbox_included" checked={cashboxIncluded} onChange={(event) => setCashboxIncluded(event.target.checked)} disabled={pending || result?.status === "confirmed"} className="mt-1 accent-terracotta" /><span><span className="block font-display font-bold text-cocoa">Cashbox collection and count</span><span className="text-xs text-taupe">Expected cash now: {machine.cashExpectedCents == null ? "unavailable" : formatEuroCents(machine.cashExpectedCents)}. The server recalculates this at confirmation time.</span></span></label>
           {cashboxIncluded && <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <input type="hidden" name="cash_counts_entered" value={cashCountsEntered ? "yes" : "no"} />
+            <input type="hidden" name="cash_legacy_physical_remainder_cents" value={initialDraft?.cashbox?.physicalRemainderCents ?? ""} />
             <label><span className={label}>Amount withdrawn</span><input name="cash_withdrawal" inputMode="decimal" value={cashWithdrawal} onChange={(event) => setCashWithdrawal(event.target.value)} disabled={pending || result?.status === "confirmed"} className={`w-full ${input}`} required /></label>
-            <label><span className={label}>Physical cash remaining</span><input name="cash_physical_remainder" inputMode="decimal" value={cashPhysicalRemainder} onChange={(event) => setCashPhysicalRemainder(event.target.value)} disabled={pending || result?.status === "confirmed"} className={`w-full ${input}`} required /></label>
+            {!cashCountsEntered && initialDraft?.cashbox && <div className="sm:col-span-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-semibold text-warning">This older draft recorded {formatEuroCents(initialDraft.cashbox.physicalRemainderCents)} without a coin breakdown. Enter the six counts before confirming; saving the draft without changes preserves that amount.</div>}
+            <div className="sm:col-span-2"><span className={label}>Coins physically remaining</span><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{CASH_DENOMINATIONS.map((denomination) => <label key={denomination} className="rounded-lg border border-line bg-white p-3"><span className="mb-1 block text-xs font-bold text-cocoa">{formatEuroCents(denomination)}</span><input name={`cash_count_${denomination}`} type="number" inputMode="numeric" min="0" step="1" value={cashCounts[String(denomination) as keyof CashDenominationCounts]} onChange={(event) => { const count = event.target.value === "" ? 0 : Number(event.target.value); if (Number.isInteger(count) && count >= 0) { setCashCounts((current) => ({ ...current, [String(denomination)]: count })); setCashCountsEntered(true); } }} disabled={pending || result?.status === "confirmed"} className={`w-full ${input}`} required /></label>)}</div></div>
+            <div className="rounded-lg bg-white px-3 py-2 text-sm text-cocoa"><span className="block text-[11px] font-bold uppercase tracking-wide text-taupe">Physical cash remaining</span>{formatEuroCents(cashPhysicalRemainderCents)}</div>
             <div className="rounded-lg bg-white px-3 py-2 text-sm text-cocoa"><span className="block text-[11px] font-bold uppercase tracking-wide text-taupe">Calculated discrepancy</span>{cashDiscrepancy == null ? "Enter valid amounts" : formatEuroCents(cashDiscrepancy)}</div>
             <label><span className={label}>Discrepancy reason {cashDiscrepancy !== null && Math.abs(cashDiscrepancy) >= 1000 ? "· required" : "· optional"}</span><input name="cash_discrepancy_reason" maxLength={500} value={cashDiscrepancyReason} onChange={(event) => setCashDiscrepancyReason(event.target.value)} required={cashDiscrepancy !== null && Math.abs(cashDiscrepancy) >= 1000} className={`w-full ${input}`} /></label>
           </div>}

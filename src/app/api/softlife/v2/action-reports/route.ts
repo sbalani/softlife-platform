@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const calendarState = actionReportCalendarState(new URL(request.url).searchParams.get("month") ?? undefined, undefined);
   if (machineIds?.length === 0) return Response.json({ records: [], calendar: [], month: calendarState.month }, { headers: { "cache-control": "no-store" } });
   let query = s.from("service_action_reports")
-    .select("id,client_uuid,machine_id,occurred_at,status,revision,action_kind,action_modes,provenance_status,notes,machines(name,display_name),service_action_report_incidents(incident_id),service_action_cash_reconciliations(expected_before_cents,withdrawal_cents,physical_remainder_cents,discrepancy_cents,discrepancy_reason,status)")
+    .select("id,client_uuid,machine_id,occurred_at,status,revision,action_kind,action_modes,provenance_status,notes,machines(name,display_name),service_action_report_incidents(incident_id),service_action_cash_reconciliations(expected_before_cents,withdrawal_cents,physical_remainder_cents,physical_denomination_counts,discrepancy_cents,discrepancy_reason,status)")
     .neq("status", "draft").order("occurred_at", { ascending: false }).limit(50);
   if (session.role !== "admin") query = query.eq("operator_id", session.id);
   if (machineIds) query = query.in("machine_id", machineIds);

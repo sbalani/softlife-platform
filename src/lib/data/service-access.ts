@@ -23,17 +23,20 @@ export async function canAccessMachine(s: SupabaseClient, session: Session, mach
   if (session.role === "admin") return true;
   if (session.role === "operator") {
     const now = new Date().toISOString();
-    const [eventAssignment, currentAssignment, machine] = await Promise.all([
+    const [eventAssignment, currentAssignment, eventRoute, machine] = await Promise.all([
       s.from("user_machine_assignments").select("machine_id").eq("user_id", session.id).eq("machine_id", machineId)
         .lte("starts_at", eventTime).or(`ends_at.is.null,ends_at.gte.${eventTime}`).limit(1).maybeSingle(),
       s.from("user_machine_assignments").select("machine_id").eq("user_id", session.id).eq("machine_id", machineId)
         .lte("starts_at", now).or(`ends_at.is.null,ends_at.gte.${now}`).limit(1).maybeSingle(),
+      s.from("operator_route_stops").select("machine_id").eq("operator_id", session.id).eq("machine_id", machineId)
+        .eq("service_date", ymd(new Date(eventTime))).limit(1).maybeSingle(),
       s.from("machines").select("id").eq("id", machineId).eq("deployed", true).maybeSingle(),
     ]);
     if (eventAssignment.error) throw eventAssignment.error;
     if (currentAssignment.error) throw currentAssignment.error;
+    if (eventRoute.error) throw eventRoute.error;
     if (machine.error) throw machine.error;
-    return Boolean(eventAssignment.data && currentAssignment.data && machine.data);
+    return Boolean((eventAssignment.data && currentAssignment.data || eventRoute.data && ymd(new Date(eventTime)) === ymd(new Date())) && machine.data);
   }
   const tenantId = await machineTenantAt(s, machineId, eventTime);
   return !!session.tenant_id && tenantId === session.tenant_id;
@@ -43,10 +46,16 @@ export async function accessibleMachineIds(s: SupabaseClient, session: Session, 
   if (session.role === "admin") return null;
   if (session.role === "operator") {
     const at = date.toISOString();
-    const { data: assignments, error: assignmentError } = await s.from("user_machine_assignments").select("machine_id")
-      .eq("user_id", session.id).lte("starts_at", at).or(`ends_at.is.null,ends_at.gte.${at}`);
+    const [{ data: assignments, error: assignmentError }, { data: routeStops, error: routeError }] = await Promise.all([
+      s.from("user_machine_assignments").select("machine_id").eq("user_id", session.id).lte("starts_at", at).or(`ends_at.is.null,ends_at.gte.${at}`),
+      s.from("operator_route_stops").select("machine_id").eq("operator_id", session.id).eq("service_date", ymd(date)),
+    ]);
     if (assignmentError) throw assignmentError;
-    const assignedIds = [...new Set(((assignments as { machine_id: string }[]) ?? []).map((row) => row.machine_id))];
+    if (routeError) throw routeError;
+    const assignedIds = [...new Set([
+      ...(((assignments as { machine_id: string }[]) ?? []).map((row) => row.machine_id)),
+      ...(((routeStops as { machine_id: string }[]) ?? []).map((row) => row.machine_id)),
+    ])];
     if (!assignedIds.length) return [];
     const { data: machines, error: machineError } = await s.from("machines").select("id").in("id", assignedIds).eq("deployed", true);
     if (machineError) throw machineError;

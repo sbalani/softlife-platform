@@ -3,6 +3,7 @@ import type { MobileSession } from "@/lib/auth/mobile-authorization";
 import { canAccessMobileMachine } from "@/lib/auth/mobile-authorization";
 import { legacyKindFromModes, parseActionReportModes } from "@/lib/action-report-modes";
 import { isValidBottleQuantity } from "@/lib/action-report-refills";
+import { cashDenominationTotalCents, parseCashDenominationCounts } from "@/lib/cashbox";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -54,13 +55,17 @@ export async function persistMobileActionReport(s: SupabaseClient, session: Mobi
   const rawCashbox = record.cashbox && typeof record.cashbox === "object" ? record.cashbox as Record<string, unknown> : null;
   const withdrawalCents = rawCashbox ? Number(rawCashbox.withdrawal_cents) : null;
   const physicalRemainderCents = rawCashbox ? Number(rawCashbox.physical_remainder_cents) : null;
+  const denominationCounts = rawCashbox?.physical_denomination_counts === undefined ? null : parseCashDenominationCounts(rawCashbox.physical_denomination_counts);
   if (rawCashbox && (!Number.isSafeInteger(withdrawalCents) || withdrawalCents! < 0 || !Number.isSafeInteger(physicalRemainderCents) || physicalRemainderCents! < 0)) {
     throw new Error("Invalid cash reconciliation");
   }
+  if (rawCashbox?.physical_denomination_counts !== undefined && !denominationCounts) throw new Error("Invalid physical denomination counts");
+  if (denominationCounts && cashDenominationTotalCents(denominationCounts) !== physicalRemainderCents) throw new Error("Physical cash total does not match denomination counts");
   const cashbox = rawCashbox ? {
     withdrawal_cents: withdrawalCents,
     physical_remainder_cents: physicalRemainderCents,
     discrepancy_reason: String(rawCashbox.discrepancy_reason ?? "").trim().slice(0, 500) || null,
+    ...(denominationCounts ? { physical_denomination_counts: denominationCounts } : {}),
   } : null;
   const mobilePayload = {
     client_uuid: clientUuid, machine_id: machineId, occurred_at: new Date(occurredAt).toISOString(), status,

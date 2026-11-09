@@ -7,7 +7,7 @@ export const maxDuration = 300;
 type PushToken = { id: string; expo_push_token: string };
 
 async function sendUpdatePushes(s: Awaited<ReturnType<typeof createServiceClient>>, buildId: string, version: string | null) {
-  const { data, error } = await s.from("mobile_push_tokens").select("id,expo_push_token");
+  const { data, error } = await s.from("mobile_push_tokens").select("id,expo_push_token").eq("platform", "android");
   if (error) throw error;
   const tokens = (data as PushToken[]) ?? [];
   let accepted = 0;
@@ -25,8 +25,9 @@ async function sendUpdatePushes(s: Awaited<ReturnType<typeof createServiceClient
         sound: "default",
         title: "SoftLife app update available",
         body: version ? `Version ${version} is ready to download.` : "A new Android version is ready to download.",
-        data: { type: "mobile_app_update", buildId, path: "/downloads" },
-        channelId: "app-updates",
+        data: { type: "mobile_app_update", platform: "android", releaseId: buildId, buildId, path: "/downloads" },
+        // Existing clients already register this channel; use it to bootstrap the release that adds app-updates.
+        channelId: "machine-alerts",
       }))),
     });
     if (!response.ok) throw new Error(`Expo update push failed with HTTP ${response.status}.`);

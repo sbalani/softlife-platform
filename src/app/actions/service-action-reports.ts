@@ -10,7 +10,7 @@ import { actionReportExtractionSchema } from "@/lib/action-report-ai-schema";
 import { captureActionReportStockSnapshot } from "@/lib/action-report-stock";
 import { legacyKindFromModes, modesFromLegacyKind, parseActionReportModes } from "@/lib/action-report-modes";
 import { isValidBottleQuantity } from "@/lib/action-report-refills";
-import { parseEuroCents } from "@/lib/cashbox";
+import { cashDenominationTotalCents, parseCashDenominationCounts, parseEuroCents } from "@/lib/cashbox";
 
 export type ActionReportResult = {
   ok: boolean;
@@ -57,12 +57,18 @@ async function submitActionReport(source: ReportSource, _previous: ActionReportR
   const notes = String(formData.get("notes") ?? "").trim().slice(0, 5000);
   const cashboxIncluded = formData.get("cashbox_included") === "on";
   const cashWithdrawalCents = cashboxIncluded ? parseEuroCents(formData.get("cash_withdrawal")) : null;
-  const cashPhysicalRemainderCents = cashboxIncluded ? parseEuroCents(formData.get("cash_physical_remainder")) : null;
+  const cashCountsInput = cashboxIncluded ? Object.fromEntries(["200", "100", "50", "20", "10", "5"].map((denomination) => [denomination, formData.get(`cash_count_${denomination}`)])) : null;
+  const cashCountsEntered = formData.get("cash_counts_entered") !== "no";
+  const cashCounts = cashboxIncluded && cashCountsEntered ? parseCashDenominationCounts(cashCountsInput) : null;
+  const legacyPhysicalRemainderCents = Number(formData.get("cash_legacy_physical_remainder_cents"));
+  const cashPhysicalRemainderCents = cashCounts ? cashDenominationTotalCents(cashCounts)
+    : !cashCountsEntered && status === "draft" && Number.isSafeInteger(legacyPhysicalRemainderCents) && legacyPhysicalRemainderCents >= 0 ? legacyPhysicalRemainderCents : null;
   const cashDiscrepancyReason = String(formData.get("cash_discrepancy_reason") ?? "").trim().slice(0, 500) || null;
-  if (cashboxIncluded && (cashWithdrawalCents === null || cashPhysicalRemainderCents === null)) return { ok: false, error: "Enter valid non-negative cash amounts with at most two decimals." };
+  if (cashboxIncluded && (cashWithdrawalCents === null || cashPhysicalRemainderCents === null)) return { ok: false, error: "Enter valid non-negative cash amounts and coin counts." };
   const cashbox = cashboxIncluded ? {
     withdrawal_cents: cashWithdrawalCents!,
     physical_remainder_cents: cashPhysicalRemainderCents!,
+    ...(cashCounts ? { physical_denomination_counts: cashCounts } : {}),
     discrepancy_reason: cashDiscrepancyReason,
   } : null;
   if (status === "confirmed" && hasCleaning && !["yes", "no"].includes(materialValue)) return { ok: false, error: "Confirm whether cleaning material was used." };
@@ -217,7 +223,7 @@ export async function applyActionReportAiProposal(_previous: ActionReportResult 
       s.from("service_action_ai_jobs").select("id,status,extraction").eq("id", jobId).eq("report_id", reportId).maybeSingle(),
       s.from("service_action_refill_lines").select("quantity,unit,product_name,observed_lot_code,observed_odoo_lot_id,finished_bottle,left_unfinished_bottle,line_number").eq("report_id", reportId).order("line_number"),
       s.from("service_action_report_incidents").select("incident_id").eq("report_id", reportId),
-      s.from("service_action_cash_reconciliations").select("withdrawal_cents,physical_remainder_cents,discrepancy_reason").eq("report_id", reportId).maybeSingle(),
+      s.from("service_action_cash_reconciliations").select("withdrawal_cents,physical_remainder_cents,physical_denomination_counts,discrepancy_reason").eq("report_id", reportId).maybeSingle(),
     ]);
     if (jobError) throw jobError;
     if (lineError) throw lineError;
@@ -242,6 +248,7 @@ export async function applyActionReportAiProposal(_previous: ActionReportResult 
     const cashbox = cashReconciliation ? {
       withdrawal_cents: Number(cashReconciliation.withdrawal_cents),
       physical_remainder_cents: Number(cashReconciliation.physical_remainder_cents),
+      ...(cashReconciliation.physical_denomination_counts ? { physical_denomination_counts: cashReconciliation.physical_denomination_counts } : {}),
       discrepancy_reason: cashReconciliation.discrepancy_reason,
     } : null;
     const draftPayload = {

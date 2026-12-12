@@ -160,6 +160,40 @@ Deno.test("incident tools separate read access from confirmed lifecycle mutation
   } });
 });
 
+Deno.test("public reporter contact is returned only on staff get_incident, never on incident lists", async () => {
+  const incidentId = crypto.randomUUID();
+  const reporter = { reporter_name: "Customer", phone: "+34123456789", email: "customer@example.com", contact_consent: true };
+  const calls: string[] = [];
+  const database = {
+    rpc(name: string) {
+      calls.push(name);
+      if (name === "mcp_read_incidents") return Promise.resolve({ data: [{ id: incidentId, source_kind: "public", title: "Customer report" }], error: null });
+      if (name === "mcp_read_public_incident_reporter_contact") return Promise.resolve({ data: reporter, error: null });
+      throw new Error(`Unexpected RPC: ${name}`);
+    },
+  };
+  const staff = principal("operator", ["read"]);
+  const list = await dispatchMessage({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+    name: "list_incidents", arguments: { source: "user" },
+  } }, staff, database as never);
+  assertEquals((list?.result as { structuredContent?: unknown }).structuredContent, { items: [{ id: incidentId, source_kind: "public", title: "Customer report" }] });
+  assertEquals(calls, ["mcp_read_incidents"]);
+
+  const fetched = await dispatchMessage({ jsonrpc: "2.0", id: 2, method: "tools/call", params: {
+    name: "get_incident", arguments: { incident_id: incidentId },
+  } }, staff, database as never);
+  assertEquals((fetched?.result as { structuredContent?: unknown }).structuredContent, {
+    id: incidentId, source_kind: "public", title: "Customer report", reporter,
+  });
+  assertEquals(calls, ["mcp_read_incidents", "mcp_read_incidents", "mcp_read_public_incident_reporter_contact"]);
+
+  const franchisee = await dispatchMessage({ jsonrpc: "2.0", id: 3, method: "tools/call", params: {
+    name: "get_incident", arguments: { incident_id: incidentId },
+  } }, principal("franchisee", ["read"]), database as never);
+  assertEquals((franchisee?.result as { structuredContent?: unknown }).structuredContent, { id: incidentId, source_kind: "public", title: "Customer report" });
+  assertEquals(calls.length, 4);
+});
+
 Deno.test("temperature excursion input is strict and defaults to 30 Madrid-local days", () => {
   const machineId = crypto.randomUUID();
   assertEquals(temperatureExcursionInput({ machine_id: machineId, threshold_c: 8 }, "2026-09-10"), {

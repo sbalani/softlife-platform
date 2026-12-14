@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 import {
   ACCEPTANCE_DECLARATION,
@@ -42,11 +41,11 @@ export function ContractAcceptanceForm({
   );
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-5">
+    <section id="contract" tabIndex={-1} className="scroll-mt-4 rounded-2xl border border-line bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold text-cocoa">Contrato vigente</h2>
-          <p className="mt-1 text-xs text-taupe">Versión {FRANCHISEE_CONTRACT_VERSION} · Fecha límite de aceptación: 14 de noviembre de 2026.</p>
+          <p className="mt-1 text-xs text-taupe">Versión {FRANCHISEE_CONTRACT_VERSION} · Fecha límite de aceptación: {FRANCHISEE_CONTRACT_ACCEPTANCE_DEADLINE}.</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${acceptance || result?.ok ? "bg-sage/15 text-sage" : "bg-warning/15 text-warning"}`}>
           {acceptance || result?.ok ? "Aceptado" : "Pendiente"}
@@ -57,14 +56,15 @@ export function ContractAcceptanceForm({
         <div className="mt-4 rounded-xl border border-sage/30 bg-sage/10 p-4 text-sm text-cocoa">
           <p className="font-bold">La aceptación de este contrato está registrada.</p>
           {acceptance?.accepted_at && <p className="mt-1 text-xs text-taupe">Aceptado el {new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeStyle: "short" }).format(new Date(acceptance.accepted_at))}.</p>}
-          <Link href={downloadUrl} className="mt-3 inline-block rounded-lg bg-cocoa px-3 py-2 text-xs font-bold text-white">Descargar PDF verificado</Link>
+          <a href={downloadUrl} download className="mt-3 inline-block rounded-lg bg-cocoa px-3 py-2 text-xs font-bold text-white">Descargar PDF verificado</a>
         </div>
       )}
       {(acceptance || result?.ok) && <div className="mt-5">{contractText}</div>}
 
       {!acceptance && !result?.ok && (
         <>
-          {!canAccept && <p className="mt-4 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-cocoa">Completa y guarda arriba el nombre legal, NIF/CIF, dirección postal y cuenta bancaria. Tu perfil también debe incluir nombre completo y email.</p>}
+          <p className="mt-4 text-xs text-taupe"><a href="/account/contract/draft" download className="font-bold text-cocoa underline">Descargar borrador PDF</a> · Solo incluye los datos guardados. La descarga no registra la aceptación.</p>
+          {!canAccept && <p className="mt-4 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-cocoa"><a href="#details" className="font-bold underline">Completa y guarda los datos de empresa y pago</a>: nombre legal, NIF/CIF, dirección postal y cuenta bancaria. Tu perfil también debe incluir nombre completo y email.</p>}
           <form action={action} className="mt-5 space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <label><span className={label}>Cargo o capacidad del firmante</span><input name="representative_title" required maxLength={150} value={title} onChange={(event) => setTitle(event.target.value)} className={input} /></label>
@@ -88,7 +88,6 @@ export function ContractAcceptanceForm({
         </>
       )}
       <p className="mt-4 text-xs leading-5 text-taupe">La aceptación genera evidencia técnica y un PDF privado verificable. Documenta una aceptación electrónica ordinaria; no constituye firma electrónica cualificada ni PAdES.</p>
-      <p className="mt-1 text-xs text-taupe">Fecha límite: {FRANCHISEE_CONTRACT_ACCEPTANCE_DEADLINE}.</p>
     </section>
   );
 }

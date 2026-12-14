@@ -5,7 +5,9 @@ import { getSessionProfile } from "@/lib/auth/session";
 import { getPayoutReadiness, getTenantSummaries } from "@/lib/data/franchisees";
 import { getPayoutReports, getTenantPayoutReport, type PayoutReport } from "@/lib/data/franchisee-profit";
 import { getPayoutSelfBills, getPayoutSettlements } from "@/lib/data/payouts";
-import { getCurrentContractAcceptances } from "@/lib/data/franchisee-contract-acceptances";
+import { getCurrentContractAcceptances, getTenantContractStatus } from "@/lib/data/franchisee-contract-acceptances";
+import { getRequestLocale } from "@/lib/i18n/request-locale";
+import { ContractNotice } from "../ContractNotice";
 import { formatDateTime } from "@/lib/dates";
 import { getDisplayTimezone } from "@/lib/timezone";
 import { FRANCHISEE_CONTRACT_VERSION } from "@/lib/franchisee-onboarding-contract";
@@ -26,7 +28,7 @@ const MISSING_LABELS: Record<MissingField, string> = {
 };
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const [session, params, tz] = await Promise.all([getSessionProfile(), searchParams, getDisplayTimezone()]);
+  const [session, params, tz, locale] = await Promise.all([getSessionProfile(), searchParams, getDisplayTimezone(), getRequestLocale()]);
   if (!session || session.role === "operator") redirect("/dashboard");
   if (session.role === "franchisee" && !session.tenant_id) redirect("/account");
 
@@ -60,7 +62,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const tenantIds = reports.map((report) => report.tenantId);
   const [settlements, acceptances] = await Promise.all([
     getPayoutSettlements(range.month, tenantIds),
-    getCurrentContractAcceptances(tenantIds),
+    session.role === "franchisee"
+      ? getTenantContractStatus(session.tenant_id!).then((status) => status ? [status] : [])
+      : getCurrentContractAcceptances(tenantIds),
   ]);
   const selfBills = await getPayoutSelfBills(settlements.map((settlement) => settlement.id));
   const settlementByTenant = new Map(settlements.map((settlement) => [settlement.tenant_id, settlement]));
@@ -111,12 +115,16 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         </form>
       </header>
 
-      <div className="mb-5 rounded-2xl border border-line bg-white p-4 text-sm text-cocoa">
-        <p className="font-bold">Current agreement acceptance</p>
-        <p className="mt-1 text-xs leading-5 text-taupe">
-          {acceptances.length} of {reports.length} franchisee accounts have accepted {FRANCHISEE_CONTRACT_VERSION}. Missing acceptance is shown as a warning when creating a self-bill and remains required before marking a payout paid.
-        </p>
-      </div>
+      {session.role === "franchisee" ? (
+        <div className="mb-5"><ContractNotice locale={locale} acceptanceId={acceptances[0]?.id} /></div>
+      ) : (
+        <div className="mb-5 rounded-2xl border border-line bg-white p-4 text-sm text-cocoa">
+          <p className="font-bold">Current agreement acceptance</p>
+          <p className="mt-1 text-xs leading-5 text-taupe">
+            {acceptances.length} of {reports.length} franchisee accounts have accepted {FRANCHISEE_CONTRACT_VERSION}. Missing acceptance is shown as a warning when creating a self-bill and remains required before marking a payout paid.
+          </p>
+        </div>
+      )}
 
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard label="Selected month" value={range.label} hint={`${range.from} to ${range.to}`} accent="#d47e54" />
@@ -145,7 +153,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                   <td className="px-5 py-4 text-xs text-cocoa">
                      {selfBill ? <><span className="rounded-full bg-sand px-2.5 py-1 font-bold">{selfBill.status.replaceAll("_", " ")}</span>{selfBill.odoo_name && <span className="mt-2 block font-semibold">{selfBill.odoo_name}</span>}{selfBill.error && <span className="mt-2 block max-w-56 text-danger">{selfBill.error}</span>}{selfBill.status === "completed" && selfBill.pdf_storage_path && <Link href={`/payouts/self-bills/${selfBill.id}/pdf`} className="mt-2 block font-bold text-terracotta underline">Self-bill PDF</Link>}</> : <span className="text-taupe">Not created</span>}
                   </td>
-                  <td className="px-5 py-4 text-xs">{acceptance ? <p className="font-semibold text-sage">Current contract accepted · <Link href={`/account/contract/${acceptance.id}/pdf`} className="underline">PDF</Link></p> : <p className="font-semibold text-warning">Current contract not accepted</p>}{issues.map((issue) => <p key={issue} className={issue.includes("differs") ? "font-semibold text-danger" : "mt-1 text-taupe"}>{issue}</p>)}</td>
+                  <td className="px-5 py-4 text-xs">
+                    {acceptance ? (
+                      <p className="font-semibold text-sage">Current contract accepted · <a href={`/account/contract/${acceptance.id}/pdf`} download className="underline">PDF</a></p>
+                    ) : session.role === "franchisee" ? (
+                      <Link href="/account#contract" className="font-semibold text-warning underline">{locale === "es" ? "Revisar y firmar contrato" : "Review and sign contract"}</Link>
+                    ) : <p className="font-semibold text-warning">Current contract not accepted</p>}
+                    {issues.map((issue) => <p key={issue} className={issue.includes("differs") ? "font-semibold text-danger" : "mt-1 text-taupe"}>{issue}</p>)}
+                  </td>
                    <td className="px-5 py-4"><div className="flex flex-wrap justify-end gap-2">{payout.total > 0 && <Link href={exportUrl} className="rounded-lg border border-terracotta px-3 py-2 text-xs font-bold text-terracotta">Statement PDF</Link>}{session.role === "admin" && range.month < range.currentMonth && !selfBill && payout.total > 0 && <CreatePayoutSelfBillForm tenantId={report.tenantId} month={range.month} hasCurrentAcceptance={Boolean(acceptance)} />}{session.role === "admin" && selfBill?.status === "draft" && <PostPayoutSelfBillForm selfBillId={selfBill.id} hasContractAcceptance={selfBill.contract_version === FRANCHISEE_CONTRACT_VERSION && Boolean(selfBill.contract_acceptance_id)} />}{session.role === "admin" && selfBill?.status === "failed" && <RetryPayoutSelfBillForm selfBillId={selfBill.id} />}{session.role === "admin" && range.month < range.currentMonth && !paid && (acceptance || settlement?.agreement_version === "SL-GESTOR-2026-10-26-v3") && missing.length === 0 && payout.total > 0 && <MarkPayoutPaidForm tenantId={report.tenantId} month={range.month} />}</div></td>
                 </tr>
               );

@@ -10,7 +10,7 @@ import {
   type ContractPartyValues,
 } from "./franchisee-onboarding-contract.ts";
 import { buildCanonicalPayload, canonicalJson, createDownloadToken, hashAuditIp, sha256Hex, tokenMatches } from "./franchisee-onboarding-evidence.ts";
-import { createOnboardingContractPdf } from "./franchisee-onboarding-pdf.ts";
+import { createContractDraftPdf, createOnboardingContractPdf } from "./franchisee-onboarding-pdf.ts";
 import { normalizeSignatureName, validateOnboardingForm } from "./franchisee-onboarding-validation.ts";
 
 const party: ContractPartyValues = {
@@ -136,6 +136,16 @@ test("validation ignores browser modality and accepts complete or explicitly def
   assert.equal(validateOnboardingForm(validForm({ account_holder_name: "Partial", iban: undefined })).success, false);
   assert.equal(validateOnboardingForm(validForm({ account_holder_name: undefined, iban: party.iban ?? "" })).success, false);
   assert.equal(validateOnboardingForm(validForm({ bank_details_deferred: "yes", iban: "ES000000" })).success, false);
+});
+
+test("unsigned contract PDF is available with incomplete details and carries no evidence metadata", async () => {
+  const bytes = await createContractDraftPdf({ ...party, representativeTitle: "", representativePhone: "", installationAddress: "", iban: null });
+  const draft = await PDFDocument.load(bytes);
+  assert.ok(draft.getPageCount() >= 2);
+  assert.ok(draft.getTitle()?.includes(FRANCHISEE_CONTRACT_VERSION));
+  assert.match(draft.getTitle() ?? "", /BORRADOR SIN FIRMAR/);
+  assert.equal(draft.getSubject(), undefined);
+  assert.equal(draft.getKeywords(), undefined);
 });
 
 test("PDF is loadable, metadata-bearing, and hashed", async () => {

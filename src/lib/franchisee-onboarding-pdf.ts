@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { contractPlainText, renderFranchiseeContract } from "./franchisee-onboarding-contract.ts";
+import { contractPlainText, FRANCHISEE_CONTRACT_VERSION, renderFranchiseeContract, type ContractPartyValues, type RenderedContract } from "./franchisee-onboarding-contract.ts";
 import { canonicalJson, sha256Hex, type OnboardingCanonicalPayload } from "./franchisee-onboarding-evidence.ts";
 import type { TenantContractAcceptancePayload } from "./franchisee-contract-acceptance.ts";
 
@@ -40,16 +40,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 
 type ContractPdfPayload = OnboardingCanonicalPayload | TenantContractAcceptancePayload;
 
-export async function createOnboardingContractPdf(payload: ContractPdfPayload, sourceHash: string): Promise<{ bytes: Uint8Array; hash: string }> {
-  const document = await PDFDocument.create();
-  document.setTitle(`Contrato SoftLife ${payload.acceptanceId}`);
-  document.setSubject(`Aceptación electrónica ${payload.contract.version}`);
-  document.setAuthor("CONTROL ALT TECH 2026, S.L.");
-  document.setCreator("SoftLife customer onboarding");
-  document.setProducer("SoftLife / pdf-lib");
-  document.setKeywords(["SoftLife", payload.contract.version, payload.acceptanceId, sourceHash]);
-  document.setCreationDate(new Date(payload.acceptedAt));
-  document.setModificationDate(new Date(payload.acceptedAt));
+async function drawContract(document: PDFDocument, contract: RenderedContract, footer: string, draft = false) {
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   let page: PDFPage;
@@ -60,7 +51,7 @@ export async function createOnboardingContractPdf(payload: ContractPdfPayload, s
     page = document.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     pageNumber += 1;
     y = PAGE_HEIGHT - MARGIN;
-    page.drawText(`SoftLife | ${payload.contract.version} | ${payload.acceptanceId}`, { x: MARGIN, y: 24, size: 7, font: regular, color: rgb(0.38, 0.34, 0.31) });
+    page.drawText(footer, { x: MARGIN, y: 24, size: 7, font: regular, color: rgb(0.38, 0.34, 0.31) });
     page.drawText(`Página ${pageNumber}`, { x: PAGE_WIDTH - 82, y: 24, size: 7, font: regular, color: rgb(0.38, 0.34, 0.31) });
   };
   const drawBlock = (text: string, options: { font?: PDFFont; size?: number; gap?: number; color?: ReturnType<typeof rgb> } = {}) => {
@@ -76,7 +67,7 @@ export async function createOnboardingContractPdf(payload: ContractPdfPayload, s
   };
 
   addPage();
-  const contract = renderFranchiseeContract(payload.manager, payload.acceptedAt);
+  if (draft) drawBlock("BORRADOR SIN FIRMAR · Solo para revisión", { font: bold, size: 12, color: rgb(0.72, 0.32, 0.18) });
   drawBlock(contract.title, { font: bold, size: 15, gap: 14, color: rgb(0.28, 0.16, 0.11) });
   for (const paragraph of contract.preamble) drawBlock(paragraph);
   for (const section of contract.sections) {
@@ -84,6 +75,29 @@ export async function createOnboardingContractPdf(payload: ContractPdfPayload, s
     for (const paragraph of section.paragraphs) drawBlock(paragraph);
   }
 
+  return { y, addPage, drawBlock, bold };
+}
+
+export async function createContractDraftPdf(party: ContractPartyValues): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  const label = `SoftLife | ${FRANCHISEE_CONTRACT_VERSION} | BORRADOR SIN FIRMAR`;
+  document.setTitle(label);
+  await drawContract(document, renderFranchiseeContract(party), label, true);
+  return document.save();
+}
+
+export async function createOnboardingContractPdf(payload: ContractPdfPayload, sourceHash: string): Promise<{ bytes: Uint8Array; hash: string }> {
+  const document = await PDFDocument.create();
+  document.setTitle(`Contrato SoftLife ${payload.acceptanceId}`);
+  document.setSubject(`Aceptación electrónica ${payload.contract.version}`);
+  document.setAuthor("CONTROL ALT TECH 2026, S.L.");
+  document.setCreator("SoftLife customer onboarding");
+  document.setProducer("SoftLife / pdf-lib");
+  document.setKeywords(["SoftLife", payload.contract.version, payload.acceptanceId, sourceHash]);
+  document.setCreationDate(new Date(payload.acceptedAt));
+  document.setModificationDate(new Date(payload.acceptedAt));
+  const contract = renderFranchiseeContract(payload.manager, payload.acceptedAt);
+  const { y, addPage, drawBlock, bold } = await drawContract(document, contract, `SoftLife | ${payload.contract.version} | ${payload.acceptanceId}`);
   if (y < 360) addPage();
   drawBlock("CERTIFICADO DE ACEPTACIÓN Y RESUMEN DE AUDITORÍA", { font: bold, size: 13, gap: 12, color: rgb(0.28, 0.16, 0.11) });
   const auditLines = [

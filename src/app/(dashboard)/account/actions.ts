@@ -98,6 +98,13 @@ export async function saveOwnBankDetails(_previous: AccountResult | null, formDa
   return { ok: true };
 }
 
+function contractAccepted(id: string): ContractAcceptanceResult {
+  revalidatePath("/account");
+  revalidatePath("/payouts");
+  revalidatePath("/", "layout");
+  return { ok: true, downloadUrl: `/account/contract/${id}/pdf` };
+}
+
 export async function acceptCurrentContract(_previous: ContractAcceptanceResult | null, formData: FormData): Promise<ContractAcceptanceResult> {
   const session = await ownFranchisee();
   if (!session) return { ok: false, error: "Se requiere acceso de gestor." };
@@ -105,7 +112,7 @@ export async function acceptCurrentContract(_previous: ContractAcceptanceResult 
   let storagePath: string | null = null;
   try {
     const existing = await getCurrentTenantContractAcceptance(tenantId);
-    if (existing) return { ok: true, downloadUrl: `/account/contract/${existing.id}/pdf` };
+    if (existing) return contractAccepted(existing.id);
 
     const [tenant, bank] = await Promise.all([getTenantById(tenantId), getTenantBankDetails(tenantId)]);
     if (!tenant || tenant.kind !== "franchisee") return { ok: false, error: "No se encontró la cuenta del gestor." };
@@ -170,13 +177,12 @@ export async function acceptCurrentContract(_previous: ContractAcceptanceResult 
       storagePath = null;
       if (insertError.code === "23505") {
         const duplicate = await getCurrentTenantContractAcceptance(tenantId);
-        if (duplicate) return { ok: true, downloadUrl: `/account/contract/${duplicate.id}/pdf` };
+        if (duplicate) return contractAccepted(duplicate.id);
       }
       throw insertError;
     }
-    revalidatePath("/account");
-    revalidatePath("/payouts");
-    return { ok: true, downloadUrl: `/account/contract/${acceptanceId}/pdf` };
+    storagePath = null;
+    return contractAccepted(acceptanceId);
   } catch (error) {
     if (storagePath) {
       try { await (await createServiceClient()).storage.from("onboarding-contract-evidence").remove([storagePath]); } catch { /* Best-effort cleanup preserves the original error. */ }
